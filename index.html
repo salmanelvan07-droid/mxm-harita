@@ -92,10 +92,10 @@ map.on('load', async () => {
   const deniz = ['resif','lagun','mercan','sig'];
   deniz.forEach(k=>add('deniz',{id:'d-'+k,type:'fill',source:'deniz',filter:['==',['get','k'],k],paint:{'fill-color':C[k],'fill-opacity':k==='mercan'?.8:1,'fill-antialias':false}}));
   add('ada',{id:'a-fill',type:'fill',source:'ada',paint:{'fill-color':m(pick(['zemin','kum','kaya']))}});
-  add('peyzaj',{id:'p-fill',type:'fill',source:'peyzaj',paint:{'fill-color':m(pick(['yesil_acik','yesil_koyu']))}});
+  add('peyzaj',{id:'p-fill',type:'fill',source:'peyzaj',paint:{'fill-color':m(pick(['sert_zemin','yesil_acik','yesil_koyu']))}});
   add('iskele',{id:'i-shadow',type:'fill',source:'iskele',paint:{'fill-color':'rgba(5,50,80,.22)','fill-translate':[1.5,2]}});
   add('iskele',{id:'i-fill',type:'fill',source:'iskele',paint:{'fill-color':C.ahsap}});
-  add('bina',{id:'b-ground',type:'fill',source:'bina',filter:flt(['sert_zemin','teras','havuz']),paint:{'fill-color':m(pick(['sert_zemin','teras','havuz']))}});
+  add('bina',{id:'b-ground',type:'fill',source:'bina',filter:flt(['teras','havuz']),paint:{'fill-color':m(pick(['teras','havuz']))}});
   add('bina',{id:'b-shadow',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz']),paint:{'fill-color':'rgba(30,45,30,.28)','fill-translate':['interpolate',['linear'],['zoom'],15,['literal',[0.5,0.8]],19,['literal',[3,4]]]}});
   add('bina',{id:'b-roof',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz']),paint:{'fill-color':m(pick(['taban','cati_beton','cati_saz']))}});
   add('bina',{id:'b-hip',type:'line',source:'bina',filter:flt(['mahya','mahya_gri']),minzoom:15.5,paint:{'line-color':m(pick(['mahya','mahya_gri'])),'line-width':['interpolate',['linear'],['zoom'],16,.3,20,1.4],'line-opacity':.85}});
