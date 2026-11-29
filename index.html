@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MXM Site Haritası</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600;700&family=Inter:wght@500;700&display=swap">
+<style>
+/* VOICE: resort map, calm and clean, no CAD noise
+   IDEA: printed island resort map (Saii / Hard Rock style) — but GPS-true
+   PICTURE: the map itself, full bleed
+   COLOUR and TYPE: ocean blues, turquoise reef, sand, pistachio, thatch; Josefin Sans names, Inter numbers
+   LAYOUT: edge-to-edge map, one small layer button, coordinate chip on tap */
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b5b93;overflow:hidden;font:14px/1.4 Inter,system-ui,sans-serif}
+#map{position:absolute;inset:0}
+.lbl{pointer-events:none;white-space:nowrap;text-align:center;transform:translateZ(0)}
+.lbl.ada{font:700 72px/1 "Josefin Sans",sans-serif;color:#fff;letter-spacing:.04em;text-shadow:0 2px 10px rgba(4,40,70,.45)}
+.lbl.altada{font:700 34px/1 "Josefin Sans",sans-serif;color:#fff;text-shadow:0 1px 6px rgba(4,40,70,.5)}
+.lbl.no{--d:calc(var(--r) * var(--s, 1) * 2px);width:var(--d);height:var(--d);border-radius:50%;background:rgba(255,255,255,.95);border:max(1px, calc(var(--d) * .045)) solid #0c3550;box-shadow:0 1px 3px rgba(4,40,70,.3);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;font-family:Inter,sans-serif;line-height:1;color:#0c3550}
+.lbl.no b{font-weight:700;font-size:calc(var(--d) * .3)}
+.lbl.no i{font-style:normal;font-weight:500;font-size:calc(var(--d) * .22);color:#8a5d1e;margin-top:calc(var(--d) * .04)}
+.lbl.no.one b,.lbl.no.one i{font-size:calc(var(--d) * .3);margin:0}
+.lbl.no.one i{font-weight:600}
+.ctl{position:absolute;top:12px;right:12px;z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.ctl button{width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 10px rgba(0,30,60,.3);cursor:pointer;display:grid;place-items:center}
+.ctl button:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+.panel{display:none;background:rgba(255,255,255,.96);border-radius:14px;padding:8px 6px;box-shadow:0 4px 18px rgba(0,30,60,.3)}
+.panel.open{display:block}
+.panel label{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;cursor:pointer;color:#123;font-weight:500}
+.panel input{width:18px;height:18px;accent-color:#1f93bf}
+.sw{width:14px;height:14px;border-radius:4px;flex:none}
+.ctl button.on{background:#1a73e8}
+.ctl button.on svg{stroke:#fff}
+#xy{position:absolute;left:12px;bottom:12px;z-index:2;background:rgba(255,255,255,.95);color:#0c3550;border-radius:10px;padding:8px 12px;font:500 13px/1.3 Inter,sans-serif;box-shadow:0 2px 10px rgba(0,30,60,.25);display:none;cursor:pointer}
+#xy.on{display:block}
+.maplibregl-ctrl-attrib{display:none}
+</style>
+</head>
+<body>
+<div id="map" class="z-lo"></div>
+<div class="ctl">
+  <button id="lyrBtn" aria-label="Katmanlar" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0c3550" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg></button>
+  <div class="panel" id="panel"></div>
+  <button id="locBtn" aria-label="Konumum" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0c3550" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" opacity=".4"/></svg></button>
+</div>
+<div id="xy" title="Kopyala"></div>
+<script src="maplibre-gl.js"></script>
+<script>
+if (!window.maplibregl) { document.getElementById("xy").textContent="Harita kütüphanesi yüklenemedi"; document.getElementById("xy").classList.add("on"); }
+else {
+const C = {
+  deep:'#0b5b93', resif:'#2595c4', lagun:'#5fd0d8', mercan:'#48bcd0', sig:'#b5eeea',
+  zemin:'#efe5cc', kum:'#f8f1df', kaya:'#a9a398',
+  yesil_acik:'#b3d48f', yesil_koyu:'#7fb062', ahsap:'#9b7653',
+  taban:'#9d968b', sert_zemin:'#ebe3d0', teras:'#d8cdb9', havuz:'#57cfe3',
+  cati_beton:'#9d968b', cati_saz:'#d2a964', mahya:'#a27e44', mahya_gri:'#7c766c'
+};
+const LAYERS = [
+  {id:'deniz', name:'Deniz ve resif', sw:C.lagun},
+  {id:'ada', name:'Ada ve kıyı', sw:C.kum},
+  {id:'peyzaj', name:'Peyzaj', sw:C.yesil_koyu},
+  {id:'bina', name:'Binalar', sw:C.cati_saz},
+  {id:'iskele', name:'İskele ve köprü', sw:C.ahsap},
+  {id:'etiket', name:'Etiketler', sw:'#0c3550'}
+];
+const m = (cls) => ['match',['get','k'],...Object.entries(cls).flat(),'#ff00ff'];
+const pick = (keys) => Object.fromEntries(keys.map(k=>[k,C[k]]));
+const flt = (keys) => ['in',['get','k'],['literal',keys]];
+
+const map = window.__map = new maplibregl.Map({
+  container:'map',
+  style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':C.deep}}]},
+  bounds:[[73.3640,4.4420],[73.4150,4.4670]],
+  fitBoundsOptions:{padding:20},
+  maxBounds:[[73.335,4.415],[73.440,4.490]],
+  maxZoom:20.5, minZoom:13, attributionControl:false, dragRotate:false, pitchWithRotate:false
+});
+map.touchZoomRotate.disableRotation();
+
+const groups = {deniz:[], ada:[], peyzaj:[], bina:[], iskele:[]};
+const getJSON = (f) => fetch(new URL(f, location.href)).then(r => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.json(); });
+const dataP = Promise.all(Object.keys(groups).map(id => getJSON(id + '.geojson').then(d => [id, d])));
+map.on('load', async () => {
+  let data;
+  try { data = Object.fromEntries(await dataP); } catch (e) { showErr(e); return; }
+  for (const id of Object.keys(groups)) map.addSource(id,{type:'geojson',data:data[id],tolerance:0.2});
+  const add = (g, def) => { map.addLayer(def); groups[g].push(def.id); };
+  const deniz = ['resif','lagun','mercan','sig'];
+  deniz.forEach(k=>add('deniz',{id:'d-'+k,type:'fill',source:'deniz',filter:['==',['get','k'],k],paint:{'fill-color':C[k],'fill-opacity':k==='mercan'?.8:1,'fill-antialias':false}}));
+  add('ada',{id:'a-fill',type:'fill',source:'ada',paint:{'fill-color':m(pick(['zemin','kum','kaya']))}});
+  add('peyzaj',{id:'p-fill',type:'fill',source:'peyzaj',paint:{'fill-color':m(pick(['yesil_acik','yesil_koyu']))}});
+  add('iskele',{id:'i-shadow',type:'fill',source:'iskele',paint:{'fill-color':'rgba(5,50,80,.22)','fill-translate':[1.5,2]}});
+  add('iskele',{id:'i-fill',type:'fill',source:'iskele',paint:{'fill-color':C.ahsap}});
+  add('bina',{id:'b-ground',type:'fill',source:'bina',filter:flt(['sert_zemin','teras','havuz']),paint:{'fill-color':m(pick(['sert_zemin','teras','havuz']))}});
+  add('bina',{id:'b-shadow',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz']),paint:{'fill-color':'rgba(30,45,30,.28)','fill-translate':['interpolate',['linear'],['zoom'],15,['literal',[0.5,0.8]],19,['literal',[3,4]]]}});
+  add('bina',{id:'b-roof',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz']),paint:{'fill-color':m(pick(['taban','cati_beton','cati_saz']))}});
+  add('bina',{id:'b-hip',type:'line',source:'bina',filter:flt(['mahya','mahya_gri']),minzoom:15.5,paint:{'line-color':m(pick(['mahya','mahya_gri'])),'line-width':['interpolate',['linear'],['zoom'],16,.3,20,1.4],'line-opacity':.85}});
+  buildPanel();
+  loadLabels();
+});
+
+const markers = [];
+function showErr(e){ const x=document.getElementById('xy'); x.textContent='Veri yüklenemedi: '+(e&&e.message||e); x.classList.add('on'); }
+map.on('error', e => console.error(e && e.error));
+async function loadLabels(){
+  let d; try { d = await getJSON('etiket.geojson'); } catch (e) { showErr(e); return; }
+  for (const f of d.features){
+    const el = document.createElement('div');
+    const pr = f.properties;
+    el.className = 'lbl ' + pr.k;
+    if (pr.k === 'no') {
+      el.style.setProperty('--r', pr.r);
+      if (pr.t) { const b = document.createElement('b'); b.textContent = pr.t; el.appendChild(b); }
+      if (pr.tip) { const i = document.createElement('i'); i.textContent = pr.tip; el.appendChild(i); }
+      if (!(pr.t && pr.tip)) el.classList.add('one');
+    } else el.textContent = pr.t;
+    markers.push(new maplibregl.Marker({element:el,anchor:'center'}).setLngLat(f.geometry.coordinates).addTo(map));
+  }
+  zoomClass();
+}
+const mapEl = document.getElementById('map');
+function zoomClass(){
+  const z = map.getZoom();
+  mapEl.className = z < 16.3 ? 'z-lo' : '';
+  const lat = map.getCenter().lat * Math.PI / 180;
+  mapEl.style.setProperty('--s', (512 * Math.pow(2, z) / (40075016.686 * Math.cos(lat))).toFixed(5));
+}
+map.on('zoom', zoomClass);
+
+function buildPanel(){
+  const p = document.getElementById('panel');
+  p.innerHTML = LAYERS.map(l=>`<label><input type="checkbox" checked data-l="${l.id}"><span class="sw" style="background:${l.sw}"></span>${l.name}</label>`).join('');
+  p.addEventListener('change', e => {
+    const id = e.target.dataset.l, on = e.target.checked;
+    if (id === 'etiket') { markers.forEach(mk=>mk.getElement().style.visibility = on?'':'hidden'); return; }
+    groups[id].forEach(lid => map.setLayoutProperty(lid,'visibility',on?'visible':'none'));
+  });
+}
+const btn = document.getElementById('lyrBtn');
+btn.addEventListener('click', () => {
+  const o = document.getElementById('panel').classList.toggle('open');
+  btn.setAttribute('aria-expanded', o);
+});
+
+const xy = document.getElementById('xy');
+map.on('click', e => {
+  const {lat, lng} = e.lngLat;
+  xy.textContent = lat.toFixed(6) + ', ' + lng.toFixed(6);
+  xy.classList.add('on');
+});
+xy.addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(xy.textContent).catch(()=>{}); });
+
+// ---- konum (GPS)
+const locBtn = document.getElementById('locBtn');
+let watchId = null, follow = true;
+const emptyFC = {type:'FeatureCollection',features:[]};
+function circlePoly(lng, lat, r){
+  const pts = [], R = 6378137, n = 48;
+  for (let i = 0; i <= n; i++){
+    const a = i / n * 2 * Math.PI;
+    const dx = r * Math.cos(a), dy = r * Math.sin(a);
+    pts.push([lng + dx / (R * Math.cos(lat * Math.PI / 180)) * 180 / Math.PI, lat + dy / R * 180 / Math.PI]);
+  }
+  return {type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[pts]}};
+}
+function ensureLocLayers(){
+  if (map.getSource('me')) return;
+  map.addSource('me',{type:'geojson',data:emptyFC});
+  map.addSource('meAcc',{type:'geojson',data:emptyFC});
+  map.addLayer({id:'me-acc',type:'fill',source:'meAcc',paint:{'fill-color':'#1a73e8','fill-opacity':.15}});
+  map.addLayer({id:'me-acc-l',type:'line',source:'meAcc',paint:{'line-color':'#1a73e8','line-width':1,'line-opacity':.5}});
+  map.addLayer({id:'me-halo',type:'circle',source:'me',paint:{'circle-radius':11,'circle-color':'#fff'}});
+  map.addLayer({id:'me-dot',type:'circle',source:'me',paint:{'circle-radius':7,'circle-color':'#1a73e8'}});
+}
+function stopLoc(){
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null; locBtn.classList.remove('on'); locBtn.setAttribute('aria-pressed','false');
+  if (map.getSource('me')) { map.getSource('me').setData(emptyFC); map.getSource('meAcc').setData(emptyFC); }
+}
+function showMsg(t){ xy.textContent = t; xy.classList.add('on'); }
+locBtn.addEventListener('click', () => {
+  if (watchId !== null) { stopLoc(); return; }
+  if (!('geolocation' in navigator) || !window.isSecureContext) { showMsg('Konum bu sayfada kullanılamıyor'); return; }
+  ensureLocLayers(); follow = true;
+  locBtn.classList.add('on'); locBtn.setAttribute('aria-pressed','true');
+  watchId = navigator.geolocation.watchPosition(p => {
+    const {longitude:lng, latitude:lat, accuracy:acc} = p.coords;
+    map.getSource('me').setData({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[lng,lat]}});
+    map.getSource('meAcc').setData(circlePoly(lng, lat, acc));
+    showMsg(lat.toFixed(6) + ', ' + lng.toFixed(6) + '  ±' + Math.round(acc) + ' m');
+    if (follow) { map.easeTo({center:[lng,lat], zoom:Math.max(map.getZoom(), 17)}); follow = false; }
+  }, err => {
+    stopLoc();
+    showMsg(err.code === 1 ? 'Konum izni verilmedi veya bu görünümde engelli' : 'Konum alınamadı');
+  }, {enableHighAccuracy:true, maximumAge:2000, timeout:20000});
+});
+}
+</script>
+</body>
+</html>
