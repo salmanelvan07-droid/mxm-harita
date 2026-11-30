@@ -93,7 +93,7 @@ map.on('load', async () => {
   deniz.forEach(k=>add('deniz',{id:'d-'+k,type:'fill',source:'deniz',filter:['==',['get','k'],k],paint:{'fill-color':C[k],'fill-opacity':k==='mercan'?.8:1,'fill-antialias':false}}));
   add('ada',{id:'a-fill',type:'fill',source:'ada',paint:{'fill-color':m(pick(['zemin','kum','kaya']))}});
   add('peyzaj',{id:'p-fill',type:'fill',source:'peyzaj',paint:{'fill-color':m(pick(['sert_zemin','yol','yesil_acik','yesil_koyu']))}});
-  map.addSource('f-orta',{type:'image',url:new URL('f_orta.webp',location.href).href,coordinates:[[73.39789877, 4.45971137], [73.40029551, 4.45971659], [73.40029995, 4.45766491], [73.39790322, 4.45765969]]});
+  map.addSource('f-orta',{type:'image',url:new URL('f_orta.webp',location.href).href,coordinates:[[73.39801253, 4.45971161], [73.40029551, 4.45971659], [73.40029995, 4.45766491], [73.39801697, 4.45765994]]});
   add('peyzaj',{id:'f-orta',type:'raster',source:'f-orta',paint:{'raster-fade-duration':0,'raster-resampling':'linear'}});
   add('iskele',{id:'i-shadow',type:'fill',source:'iskele',paint:{'fill-color':'rgba(5,50,80,.22)','fill-translate':[1.5,2]}});
   add('iskele',{id:'i-fill',type:'fill',source:'iskele',paint:{'fill-color':C.ahsap}});
