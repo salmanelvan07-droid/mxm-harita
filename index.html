@@ -47,6 +47,20 @@ html,body{margin:0;height:100%;background:#0b5b93;overflow:hidden;font:14px/1.4 
 #xy{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));z-index:2;background:rgba(255,255,255,.95);color:#0c3550;border-radius:10px;padding:8px 12px;font:500 13px/1.3 Inter,sans-serif;box-shadow:0 2px 10px rgba(0,30,60,.25);display:none;cursor:pointer}
 #xy.on{display:block}
 .maplibregl-ctrl-attrib{display:none}
+.meas-pt{z-index:15;width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid #e8671c;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:grab;touch-action:none}
+.meas-pt.first.can-close{background:#e8671c;border-color:#fff}
+.meas-seg{z-index:14;background:rgba(255,255,255,.94);color:#7a3a0c;border-radius:6px;padding:2px 6px;font:600 12px/1.1 Inter,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.meas-tot{z-index:16;background:#fff;color:#0c3550;border:2px solid #e8671c;border-radius:8px;padding:4px 9px;font:700 14px/1.2 Inter,sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);pointer-events:none;text-align:center}
+#map.measuring,#map.measuring .maplibregl-canvas{cursor:crosshair}
+#map.measuring .lbl.no{opacity:.55}
+.mbar{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:none;align-items:center;gap:6px;background:#fff;border-radius:24px;padding:5px 5px 5px 16px;box-shadow:0 3px 14px rgba(0,30,60,.35);max-width:calc(100vw - 24px)}
+.mbar.on{display:flex}
+.mbar .t{font:700 15px/1.2 Inter,sans-serif;color:#0c3550;white-space:nowrap;margin-right:6px}
+.mbar .t small{display:block;font:500 12px Inter,sans-serif;color:#5a6b7a}
+.mbar button{height:40px;min-width:44px;padding:0 12px;border:0;border-radius:20px;background:#f2ede4;color:#0c3550;font:600 14px Inter,sans-serif;cursor:pointer}
+.mbar button:disabled{opacity:.4}
+.mbar button.x{background:#0c3550;color:#fff}
+
 .lbl.no{pointer-events:auto;cursor:pointer}
 .lbl.no.big{--d:var(--hd)}
 .lbl.no.hit{background:#f08a24;border-color:#a8540a;color:#fff}
@@ -81,9 +95,11 @@ html,body{margin:0;height:100%;background:#0b5b93;overflow:hidden;font:14px/1.4 
 <div class="ctl">
   <button id="lyrBtn" aria-label="Katmanlar" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0c3550" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg></button>
   <div class="panel" id="panel"></div>
+  <button id="measBtn" aria-label="Mesafe ölç" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0c3550" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 16.5 16.5 3 21 7.5 7.5 21Z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
   <button id="locBtn" aria-label="Konumum" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0c3550" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8" opacity=".4"/></svg></button>
 </div>
 <div id="xy" title="Kopyala"></div>
+<div class="mbar" id="mbar"><div class="t" id="mtot">0,0 m<small>Noktaya dokunun</small></div><button id="mUndo">Geri al</button><button id="mClr">Temizle</button><button id="mEnd" class="x" aria-label="Ölçümü kapat">✕</button></div>
 <script src="maplibre-gl.js"></script>
 <script>
 if (!window.maplibregl) { document.getElementById("xy").textContent="Harita kütüphanesi yüklenemedi"; document.getElementById("xy").classList.add("on"); }
@@ -162,7 +178,7 @@ async function loadLabels(){
     if (pr.k === 'no') {
       const it = {el, mk, pr, ll:f.geometry.coordinates, t:norm(pr.t), tip:norm(pr.tip)};
       items.push(it);
-      el.addEventListener('click', ev => { ev.stopPropagation(); selectItem(it); });
+      el.addEventListener('click', ev => { ev.stopPropagation(); if (measOn) { const r = mapEl.getBoundingClientRect(); const pt = [ev.clientX - r.left, ev.clientY - r.top]; measClick(map.unproject(pt), {x:pt[0], y:pt[1]}); return; } selectItem(it); });
     }
   }
   zoomClass();
@@ -193,6 +209,7 @@ btn.addEventListener('click', () => {
 
 const xy = document.getElementById('xy');
 map.on('click', e => {
+  if (measOn) { measClick(e.lngLat, e.point); return; }
   const {lat, lng} = e.lngLat;
   xy.textContent = lat.toFixed(6) + ', ' + lng.toFixed(6);
   xy.classList.add('on');
@@ -306,6 +323,119 @@ qi.addEventListener('keydown', e => {
 qres.addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) choose(sugg[+li.dataset.i]); });
 qx.addEventListener('click', () => { qi.value = ''; srch.classList.remove('has'); qres.classList.remove('open'); clearMarks(); });
 document.addEventListener('click', e => { if (!srch.contains(e.target)) qres.classList.remove('open'); });
+
+
+// ---- mesafe ve alan ölçümü (çok noktalı, sürüklenebilir, metre)
+let measOn = false, mp = [], closed = false, dragging = false;
+const measBtn = document.getElementById('measBtn'), mbar = document.getElementById('mbar'), mtot = document.getElementById('mtot');
+const mUndo = document.getElementById('mUndo'), mClr = document.getElementById('mClr');
+let ptMk = [], segMk = [];
+const totEl = document.createElement('div'); totEl.className = 'meas-tot';
+const totMk = new maplibregl.Marker({element:totEl, anchor:'bottom', offset:[0, -16]});
+const fmt = (v, d = 1) => v.toLocaleString('tr-TR', {minimumFractionDigits:d, maximumFractionDigits:d});
+function ensureMeas(){
+  if (map.getSource('meas')) return;
+  map.addSource('meas', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'meas-fill', type:'fill', source:'meas', filter:['==', '$type', 'Polygon'], paint:{'fill-color':'#e8671c', 'fill-opacity':.18}});
+  map.addLayer({id:'meas-halo', type:'line', source:'meas', filter:['==', '$type', 'LineString'], layout:{'line-cap':'round', 'line-join':'round'}, paint:{'line-color':'#fff', 'line-width':5, 'line-opacity':.85}});
+  map.addLayer({id:'meas-line', type:'line', source:'meas', filter:['==', '$type', 'LineString'], paint:{'line-color':'#e8671c', 'line-width':3, 'line-dasharray':[2, 1.5]}});
+}
+function metric(pts){   // WGS84 elipsoidi: yerel düzlemde metre (kısa mesafeler için hassas)
+  const A = 6378137, e2 = 0.00669437999014, rad = Math.PI / 180;
+  const lat0 = pts.reduce((s, p) => s + p.lat, 0) / pts.length * rad, s2 = Math.sin(lat0) ** 2;
+  const N = A / Math.sqrt(1 - e2 * s2), M = A * (1 - e2) / Math.pow(1 - e2 * s2, 1.5);
+  const o = pts[0];
+  return pts.map(p => [(p.lng - o.lng) * rad * N * Math.cos(lat0), (p.lat - o.lat) * rad * M]);
+}
+const segLen = (a, b) => { const q = metric([a, b]); return Math.hypot(q[1][0], q[1][1]); };
+function area(pts){ const q = metric(pts); let s = 0; for (let i = 0; i < q.length; i++){ const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % q.length]; s += x1 * y2 - x2 * y1; } return Math.abs(s) / 2; }
+function segments(){ const s = []; for (let i = 0; i + 1 < mp.length; i++) s.push([i, i + 1]); if (closed) s.push([mp.length - 1, 0]); return s; }
+function makePt(i){
+  const d = document.createElement('div'); d.className = 'meas-pt';
+  const mk = new maplibregl.Marker({element:d, anchor:'center', draggable:true});
+  mk.on('dragstart', () => { dragging = true; });
+  mk.on('drag', () => { const ll = mk.getLngLat(); mp[ptMk.indexOf(mk)] = {lng:ll.lng, lat:ll.lat}; update(false); });
+  mk.on('dragend', () => { const ll = mk.getLngLat(); mp[ptMk.indexOf(mk)] = {lng:ll.lng, lat:ll.lat}; update(false); setTimeout(() => { dragging = false; }, 60); });
+  d.addEventListener('click', ev => {
+    ev.stopPropagation();
+    if (dragging) return;
+    if (ptMk.indexOf(mk) === 0 && mp.length >= 3 && !closed) { closed = true; update(true); }
+  });
+  return mk;
+}
+function update(rebuild){
+  if (!map.getSource('meas')) return;
+  if (rebuild){
+    ptMk.forEach(m => m.remove()); segMk.forEach(m => m.remove());
+    ptMk = mp.map((p, i) => makePt(i).setLngLat(p).addTo(map));
+    segMk = segments().map(() => { const e = document.createElement('div'); e.className = 'meas-seg'; return new maplibregl.Marker({element:e, anchor:'center'}); });
+  }
+  ptMk.forEach((m, i) => { m.getElement().classList.toggle('first', i === 0); m.getElement().classList.toggle('can-close', i === 0 && mp.length >= 3 && !closed); });
+  const segs = segments(); let tot = 0;
+  segs.forEach(([i, j], k) => {
+    const L = segLen(mp[i], mp[j]); tot += L;
+    const mk = segMk[k]; if (!mk) return;
+    if (segs.length > 1) { mk.getElement().textContent = fmt(L) + ' m'; mk.setLngLat([(mp[i].lng + mp[j].lng) / 2, (mp[i].lat + mp[j].lat) / 2]).addTo(map); }
+    else mk.remove();
+  });
+  const coords = mp.map(p => [p.lng, p.lat]);
+  const feats = [];
+  if (mp.length >= 2) feats.push({type:'Feature', properties:{}, geometry:{type:'LineString', coordinates:closed ? coords.concat([coords[0]]) : coords}});
+  let A = 0;
+  if (closed) { A = area(mp); feats.push({type:'Feature', properties:{}, geometry:{type:'Polygon', coordinates:[coords.concat([coords[0]])]}}); }
+  map.getSource('meas').setData({type:'FeatureCollection', features:feats});
+  const lenTxt = (closed ? 'Çevre ' : 'Toplam ') + fmt(tot) + ' m';
+  if (mp.length >= 2){
+    totEl.innerHTML = '';
+    const l1 = document.createElement('div'); l1.textContent = closed ? fmt(A) + ' m²' : fmt(tot) + ' m'; totEl.appendChild(l1);
+    if (closed) { const l2 = document.createElement('div'); l2.style.cssText = 'font-weight:500;font-size:12px'; l2.textContent = lenTxt; totEl.appendChild(l2); }
+    const last = closed ? null : mp[mp.length - 1];
+    if (closed) { const c = coords.reduce((s, q) => [s[0] + q[0] / coords.length, s[1] + q[1] / coords.length], [0, 0]); totMk.setLngLat(c); } else totMk.setLngLat([last.lng, last.lat]);
+    totMk.addTo(map);
+  } else totMk.remove();
+  mtot.innerHTML = '';
+  const big = document.createElement('span'); big.textContent = closed ? fmt(A) + ' m²' : fmt(tot) + ' m';
+  const sm = document.createElement('small');
+  sm.textContent = closed ? lenTxt : mp.length === 0 ? '1. noktaya dokunun' : mp.length < 3 ? 'Nokta ekleyin' : 'Alan için ilk noktaya dokunun';
+  mtot.append(big, sm);
+  mUndo.disabled = mp.length === 0; mClr.disabled = mp.length === 0;
+}
+function segHit(pt){   // tıklanan yer bir parçanın üstündeyse araya nokta ekle
+  const segs = segments(); let best = null;
+  for (const [i, j] of segs){
+    const a = map.project(mp[i]), b = map.project(mp[j]);
+    const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, ((pt.x - a.x) * vx + (pt.y - a.y) * vy) / L2));
+    const d = Math.hypot(a.x + t * vx - pt.x, a.y + t * vy - pt.y);
+    if (d < 14 && t > 0.08 && t < 0.92 && (!best || d < best.d)) best = {d, j: j === 0 ? mp.length : j};
+  }
+  return best;
+}
+function measClick(ll, pt){
+  if (dragging) return;
+  ensureMeas();
+  const hit = mp.length >= 2 ? segHit(pt) : null;
+  if (hit) { mp.splice(hit.j, 0, {lng:ll.lng, lat:ll.lat}); update(true); return; }
+  if (closed) return;
+  if (mp.length >= 3){   // ilk noktaya yakın dokunuş = kapat
+    const f = map.project(mp[0]);
+    if (Math.hypot(f.x - pt.x, f.y - pt.y) < 16) { closed = true; update(true); return; }
+  }
+  mp.push({lng:ll.lng, lat:ll.lat}); update(true);
+}
+function measReset(){ mp = []; closed = false; if (map.getSource('meas')) update(true); else { ptMk.forEach(m => m.remove()); segMk.forEach(m => m.remove()); ptMk = []; segMk = []; totMk.remove(); } }
+function measSet(on){
+  measOn = on;
+  measBtn.classList.toggle('on', on); measBtn.setAttribute('aria-pressed', on);
+  mapEl.classList.toggle('measuring', on); mbar.classList.toggle('on', on);
+  xy.classList.remove('on');
+  measReset();
+  if (on) { ensureMeas(); update(true); }
+}
+measBtn.addEventListener('click', () => measSet(!measOn));
+document.getElementById('mEnd').addEventListener('click', () => measSet(false));
+mClr.addEventListener('click', measReset);
+mUndo.addEventListener('click', () => { if (closed) closed = false; else mp.pop(); update(true); });
 
 // ---- konum (GPS)
 const locBtn = document.getElementById('locBtn');

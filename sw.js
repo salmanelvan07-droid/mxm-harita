@@ -1,5 +1,5 @@
 /* MXM Site Haritası service worker — dosyaları cihazda saklar; önce ağ, yoksa önbellek */
-var SURUM = 'mxm-harita-1';
+var SURUM = 'mxm-harita-2';
 var DOSYALAR = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'maplibre-gl.js', 'maplibre-gl.css', 'deniz.geojson', 'ada.geojson', 'peyzaj.geojson', 'bina.geojson',
   'iskele.geojson', 'etiket.geojson', 'f_orta.webp'];
