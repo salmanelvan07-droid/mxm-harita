@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="maplibre-gl.css">
+<script>document.write('<link rel="stylesheet" href="' + (/[?&]lib=5\b/.test(location.search) ? 'maplibre-gl-5.css' : 'maplibre-gl.css') + '">');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600;700&family=Inter:wght@500;700&display=swap">
 <style>
@@ -100,7 +100,7 @@ html,body{margin:0;height:100%;background:#0b5b93;overflow:hidden;font:14px/1.4 
 </div>
 <div id="xy" title="Kopyala"></div>
 <div class="mbar" id="mbar"><div class="t" id="mtot">0,0 m<small>Noktaya dokunun</small></div><button id="mUndo">Geri al</button><button id="mClr">Temizle</button><button id="mEnd" class="x" aria-label="Ölçümü kapat">✕</button></div>
-<script src="maplibre-gl.js"></script>
+<script>document.write('<script src="' + (/[?&]lib=5\b/.test(location.search) ? 'maplibre-gl-5.js' : 'maplibre-gl.js') + '"><\/script>');</script>
 <script>
 if (!window.maplibregl) { document.getElementById("xy").textContent="Harita kütüphanesi yüklenemedi"; document.getElementById("xy").classList.add("on"); }
 else {
@@ -153,12 +153,14 @@ map.on('load', async () => {
   deniz.forEach(k=>add('deniz',{id:'d-'+k,type:'fill',source:'deniz',filter:['==',['get','k'],k],paint:{'fill-color':C[k],'fill-opacity':k==='mercan'?.8:1,'fill-antialias':false}}));
   add('ada',{id:'a-fill',type:'fill',source:'ada',paint:{'fill-color':m(pick(['zemin','kum','kaya']))}});
   add('peyzaj',{id:'p-fill',type:'fill',source:'peyzaj',paint:{'fill-color':m(pick(['sert_zemin','yol','yesil_acik','yesil_koyu']))}});
+  if (!QS.has('noimg')) {
   map.addSource('f-orta',{type:'image',url:new URL('f_orta.webp',location.href).href,coordinates:[[73.39801253, 4.45971161], [73.40029551, 4.45971659], [73.40029995, 4.45766491], [73.39801697, 4.45765994]]});
   add('peyzaj',{id:'f-orta',type:'raster',source:'f-orta',paint:{'raster-fade-duration':0,'raster-resampling':'linear'}});
-  add('iskele',{id:'i-shadow',type:'fill',source:'iskele',paint:{'fill-color':'rgba(5,50,80,.22)','fill-translate':[1.5,2]}});
+  }
+  if (!QS.has('nofx')) add('iskele',{id:'i-shadow',type:'fill',source:'iskele',paint:{'fill-color':'rgba(5,50,80,.22)','fill-translate':[1.5,2]}});
   add('iskele',{id:'i-fill',type:'fill',source:'iskele',paint:{'fill-color':C.ahsap}});
   add('bina',{id:'b-ground',type:'fill',source:'bina',filter:flt(['teras','havuz']),paint:{'fill-color':m(pick(['teras','havuz']))}});
-  add('bina',{id:'b-shadow',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz','kaydirak']),paint:{'fill-color':'rgba(30,45,30,.28)','fill-translate':['interpolate',['linear'],['zoom'],15,['literal',[0.5,0.8]],19,['literal',[3,4]]]}});
+  if (!QS.has('nofx')) add('bina',{id:'b-shadow',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz','kaydirak']),paint:{'fill-color':'rgba(30,45,30,.28)','fill-translate':['interpolate',['linear'],['zoom'],15,['literal',[0.5,0.8]],19,['literal',[3,4]]]}});
   add('bina',{id:'b-roof',type:'fill',source:'bina',filter:flt(['taban','cati_beton','cati_saz','kaydirak']),paint:{'fill-color':m(pick(['taban','cati_beton','cati_saz','kaydirak']))}});
   add('bina',{id:'b-hip',type:'line',source:'bina',filter:flt(['mahya','mahya_gri']),minzoom:15.5,paint:{'line-color':m(pick(['mahya','mahya_gri'])),'line-width':['interpolate',['linear'],['zoom'],16,.3,20,1.4],'line-opacity':.85}});
   buildPanel();
@@ -461,7 +463,7 @@ if (QS.has('debug')) {
     box.textContent = 'GPU: ' + gpu + ' (' + vend + ')\nGL: ' + ver + '\nstencil/depth: ' + st +
       '\nDPR: ' + devicePixelRatio + '  pixelRatio: ' + map.getPixelRatio() +
       '\ncanvas: ' + c.width + '×' + c.height + '  css: ' + c.clientWidth + '×' + c.clientHeight +
-      '\nzoom: ' + map.getZoom().toFixed(2) + '  mod: ' + (QS.get('gl') === '1' ? 'WebGL1 zorla' : 'varsayılan') +
+      '\nzoom: ' + map.getZoom().toFixed(2) + '  mod: ' + (QS.get('gl') === '1' ? 'WebGL1 zorla' : 'varsayılan') + '  lib: ' + maplibregl.getVersion() + (QS.has('noimg') ? '  noimg' : '') + (QS.has('nofx') ? '  nofx' : '') +
       '\nUA: ' + navigator.userAgent.slice(0, 140) + (errs.length ? '\nhata: ' + errs.slice(-3).join(' | ') : '');
   }
   map.on('load', show); map.on('zoomend', show); map.on('resize', show);
