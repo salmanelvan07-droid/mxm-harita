@@ -123,13 +123,21 @@ const m = (cls) => ['match',['get','k'],...Object.entries(cls).flat(),'#ff00ff']
 const pick = (keys) => Object.fromEntries(keys.map(k=>[k,C[k]]));
 const flt = (keys) => ['in',['get','k'],['literal',keys]];
 
+// ---- test modları: ?gl=1 (WebGL1), ?pr=1 (çizim yoğunluğu), ?debug (GPU bilgisi)
+const QS = new URLSearchParams(location.search);
+if (QS.get('gl') === '1') {
+  const orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (t, a) { return t === 'webgl2' ? null : orig.call(this, t, a); };
+}
+const PR = parseFloat(QS.get('pr'));
 const map = window.__map = new maplibregl.Map({
+  ...(PR > 0 ? {pixelRatio: PR} : {}),
   container:'map',
   style:{version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'background-color':C.deep}}]},
   bounds:[[73.3640,4.4420],[73.4150,4.4670]],
   fitBoundsOptions:{padding:20},
   maxBounds:[[73.335,4.415],[73.440,4.490]],
-  maxZoom:20.5, minZoom:13, attributionControl:false, dragRotate:false, pitchWithRotate:false
+  maxZoom:20.5, minZoom:13, maxPitch:0, attributionControl:false, dragRotate:false, pitchWithRotate:false
 });
 map.touchZoomRotate.disableRotation();
 
@@ -436,6 +444,28 @@ measBtn.addEventListener('click', () => measSet(!measOn));
 document.getElementById('mEnd').addEventListener('click', () => measSet(false));
 mClr.addEventListener('click', measReset);
 mUndo.addEventListener('click', () => { if (closed) closed = false; else mp.pop(); update(true); });
+
+
+// ---- tanı paneli (?debug)
+if (QS.has('debug')) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:absolute;z-index:30;left:8px;bottom:8px;max-width:calc(100vw - 16px);background:rgba(0,0,0,.82);color:#fff;font:12px/1.45 monospace;padding:8px 10px;border-radius:8px;white-space:pre-wrap;pointer-events:auto';
+  document.body.appendChild(box);
+  const errs = [];
+  map.on('error', e => { errs.push(String(e && e.error && e.error.message || e)); show(); });
+  function show(){
+    const c = map.getCanvas(), gl = map.painter && map.painter.context && map.painter.context.gl;
+    let gpu = '?', ver = '?', vend = '?';
+    try { ver = gl.getParameter(gl.VERSION); const x = gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); vend = x ? gl.getParameter(x.UNMASKED_VENDOR_WEBGL) : ''; } catch (e) {}
+    let st = '?'; try { st = gl.getParameter(gl.STENCIL_BITS) + ' / ' + gl.getParameter(gl.DEPTH_BITS); } catch (e) {}
+    box.textContent = 'GPU: ' + gpu + ' (' + vend + ')\nGL: ' + ver + '\nstencil/depth: ' + st +
+      '\nDPR: ' + devicePixelRatio + '  pixelRatio: ' + map.getPixelRatio() +
+      '\ncanvas: ' + c.width + '×' + c.height + '  css: ' + c.clientWidth + '×' + c.clientHeight +
+      '\nzoom: ' + map.getZoom().toFixed(2) + '  mod: ' + (QS.get('gl') === '1' ? 'WebGL1 zorla' : 'varsayılan') +
+      '\nUA: ' + navigator.userAgent.slice(0, 140) + (errs.length ? '\nhata: ' + errs.slice(-3).join(' | ') : '');
+  }
+  map.on('load', show); map.on('zoomend', show); map.on('resize', show);
+}
 
 // ---- konum (GPS)
 const locBtn = document.getElementById('locBtn');
